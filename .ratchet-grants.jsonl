@@ -9,3 +9,4 @@
 {"after": 345, "before": 288, "by": "automation executing authorized Batch 2", "lines": 57, "reason": "Regression tests for resident upgrade, hooksPath safety, slack/NUL guards and UTF-8 tighten", "target": "tests", "ts": "2026-12-01T09:19:38Z"}
 {"after": 468, "before": 413, "by": "automation executing authorized Batch 2", "lines": 55, "reason": "Add resident.py upgrade/hooksPath/clean-block fixes and yi.py slack/NUL/UTF-8 fixes", "target": "maintenance", "ts": "2026-12-01T09:19:38Z"}
 {"after": 346, "before": 344, "by": "automation executing authorized Batch 2", "lines": 2, "reason": "Document resident upgrade command and updated hook/budget boundaries", "target": "docs", "ts": "2026-12-01T09:19:38Z"}
+{"after": 354, "before": 346, "by": "automation executing authorized Batch 3", "lines": 8, "reason": "Expand examples/writing.md with adversarial fidelity cases and dual-track evaluation criteria", "target": "docs", "ts": "2026-12-01T09:21:03Z"}
