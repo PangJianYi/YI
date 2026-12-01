@@ -189,3 +189,27 @@ class BudgetTests(unittest.TestCase):
                 self.git('add', '.ratchet.json')
             report = json.loads(self.yi(action).stdout)
             self.assertEqual(report['groups']['source']['lines'], 1)
+
+    def test_slack_increase_nul_bytes_and_utf8_tighten(self):
+        self.write('说明.py', 'x = 1\n' * 8)
+        self.git('add', '说明.py')
+        self.yi('init', 0, '--max-file-lines', '5')
+        self.git('add', '.ratchet.json')
+        self.git('commit', '-qm', 'utf8 baseline')
+        cfg = self.config()
+        cfg['slack'] = 10
+        self.write('.ratchet.json', json.dumps(cfg))
+        self.git('add', '.ratchet.json')
+        self.yi('check', 2)
+        self.yi('check', 0, '--accept-policy-change')
+        cfg['slack'] = 0
+        self.write('.ratchet.json', json.dumps(cfg))
+        self.git('add', '.ratchet.json')
+        (self.root / 'bad.md').write_bytes(b'\x00' + b'hidden\n' * 5)
+        self.git('add', 'bad.md')
+        self.yi('check', 2)
+        self.git('rm', '-f', 'bad.md')
+        self.write('说明.py', 'x = 1\n' * 6)
+        self.git('add', '说明.py')
+        self.yi('tighten')
+        self.assertIn('说明.py', (self.root / '.ratchet.json').read_text())

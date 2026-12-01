@@ -71,6 +71,8 @@ def measure_index(root, entries, cfg, measure):
             data = git(root, 'cat-file', 'blob', oid)
             if data.startswith(b'version https://git-lfs.github.com/spec/v1'):
                 raise ValueError(f'{path}: budgeted LFS objects cannot be measured from pointer text')
+            if b'\0' in data[:8192]:
+                raise ValueError(f'{path}: budgeted binary/NUL content cannot be measured as text')
             sizes[classified[path]][path] = measure.count_text(data)
     return sizes, outside
 
@@ -134,6 +136,8 @@ def main(argv=None):
                            for g in log[len(base_log):])
             if not approved and not args.accept_policy_change:
                 raise ValueError(f'Counting scope changed; review scope SHA-256 {scope} and record its approval')
+        if base and int(cfg.get('slack', 0)) > int(base.get('slack', 0)) and not args.accept_policy_change:
+            raise ValueError('Policy slack increased; revert slack or review with --accept-policy-change')
         violations = rules.check(cfg, sizes, base, base_log, log)
         print(json.dumps({'groups': {g: {'lines': n, 'ceiling': cfg['ceilings'][g],
                                              'remaining': cfg['ceilings'][g] - n} for g, n in totals.items()},
@@ -150,7 +154,8 @@ def main(argv=None):
             if policy.is_symlink() or policy.read_bytes() != raw:
                 raise ValueError('Stage the working policy first; refusing to overwrite it')
             updated, _ = rules.tighten(cfg, sizes)
-            config.save(str(root), updated)
+            updated = dict(updated, file_ceilings=dict(sorted(updated['file_ceilings'].items())))
+            policy.write_text(json.dumps(updated, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
             print('Tightened staged totals; stage .ratchet.json with the cleanup', file=sys.stderr)
         return 0
     except (ValueError, OSError, KeyError, TypeError, config_error, importlib.metadata.PackageNotFoundError) as error:

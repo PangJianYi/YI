@@ -1,4 +1,5 @@
 """Persistent activation uses actual hooks and preserves existing project state."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -126,3 +127,38 @@ class ResidentTests(unittest.TestCase):
         (self.root / 'AGENTS.override.md').write_text('New overriding instructions\n')
         result = self.resident('status', 1)
         self.assertIn('AGENTS.override.md now shadows the managed AGENTS.md', result['problems'])
+
+    def test_upgrade_reconciles_older_installation_and_new_rules_start_cleanly(self):
+        self.prepare()
+        rules = self.root / 'AGENTS.md'
+        self.assertTrue(rules.read_text().startswith('<!-- YI:BEGIN -->\n'))
+        rules.write_text('# Header\n' + rules.read_text())
+        self.assertTrue(self.resident('status')['ready'])
+        state_path = self.root / '.git/yi-resident.json'
+        old_block = '<!-- YI:BEGIN -->\nold rule\n<!-- YI:END -->\n'
+        rules.write_text('# Header\n\n' + old_block)
+        (self.root / '.yi/yi.py').write_text('# old tool\n')
+        state = json.loads(state_path.read_text())
+        state['block'] = old_block
+        state['files']['.yi/yi.py']['sha256'] = hashlib.sha256(b'# old tool\n').hexdigest()
+        state_path.write_text(json.dumps(state))
+        self.assertTrue(self.resident('upgrade')['ready'])
+        self.assertIn((ROOT / 'templates/AGENTS.md').read_text().strip(), rules.read_text())
+        rules.write_text(rules.read_text().replace('项目开发约定', '已被用户改写'))
+        self.resident('upgrade', 2)
+        state_path.unlink()
+        (self.root / '.git/hooks/pre-commit').unlink()
+        rules.write_text('# Header\n\n' + old_block)
+        (self.root / '.yi/yi.py').write_text('# old tool\n')
+        self.resident('enable', 2)
+        self.assertTrue(self.resident('upgrade')['ready'])
+
+    def test_worktree_hookspath_is_rejected_before_writes(self):
+        (self.root / '.githooks').mkdir()
+        hook = self.root / '.githooks/pre-commit'
+        hook.write_text('#!/bin/sh\nexit 0\n')
+        hook.chmod(0o755)
+        self.git('config', 'core.hooksPath', '.githooks')
+        self.resident('enable', 2)
+        self.assertFalse((self.root / '.yi').exists())
+        self.assertEqual(hook.read_text(), '#!/bin/sh\nexit 0\n')

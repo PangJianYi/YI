@@ -43,11 +43,13 @@ git add .ratchet.json
 ```sh
 # 检查持久安装；修改或丢失会明确报告
 .cache/ratchet-env/bin/python "$YI/scripts/resident.py" status
+# 同步最新规则区块与 .yi/yi.py（拒绝覆盖用户改过的受管内容）
+.cache/ratchet-env/bin/python "$YI/scripts/resident.py" upgrade
 # 撤销 YI 安装，恢复旧 hook；保留预算与依赖环境
 .cache/ratchet-env/bin/python "$YI/scripts/resident.py" disable
 ```
 
-重复 enable 不重复添加规则。若安装内容被用户改过，disable 拒绝静默删除，先保留现场；规则区块外的用户补充会留下。新克隆缺少本地 hook，可准备环境后再 enable，已有相同安装文件会复用。链接规则文件、已存在但不同的工具、仓库外共享 hooksPath 和 linked worktree 需要明确集成，启用器在写入前拒绝猜测处理。当前启用器面向普通 Git 检出与 POSIX shell。
+重复 enable 不重复添加规则；升级 YI 模板或工具后使用 `upgrade` 同步。若安装内容被用户改过，upgrade 与 disable 均拒绝静默覆盖或删除，先保留现场；规则区块外的用户补充会留下。新克隆缺少本地 hook，可准备环境后再 enable（若仓库中受管版本较旧则用 `upgrade`），已有相同安装文件会复用。链接规则文件、已存在但不同的工具、`.git` 外的自定义 hooksPath（含工作树内的 `.githooks`）和 linked worktree 需要明确集成，启用器在写入前拒绝猜测处理。当前启用器面向普通 Git 检出与 POSIX shell。
 
 这是持久的项目级约束：Git 负责预算阻断，Agent 负责语义判断。去黑话、模块职责与重复防御不由行数工具裁定。没有提交的编辑不会触发 Git hook；远端保护仍需在托管服务配置。
 

@@ -26,9 +26,47 @@ def locate(project):
         raise ValueError('Activation currently supports ordinary Git checkouts, not linked worktrees')
     hook = Path(git(root, 'rev-parse', '--git-path', 'hooks/pre-commit'))
     hook = hook if hook.is_absolute() else root / hook
-    if not hook.parent.resolve().is_relative_to(root):
-        raise ValueError('Shared external hooksPath: integrate the YI hook there explicitly')
+    if not hook.parent.resolve().is_relative_to((root / '.git').resolve()):
+        raise ValueError('Custom hooksPath outside .git: integrate the YI hook there explicitly')
     return root, hook, root / '.git/yi-resident.json'
+
+
+def current_block():
+    return START + '\n' + (SOURCE / 'templates/AGENTS.md').read_text().strip() + '\n' + END + '\n'
+
+
+def append_block(text, block):
+    return block if not text else text.rstrip('\n') + '\n\n' + block
+
+
+def strip_block(text, block):
+    return text.replace('\n' + block, '', 1) if '\n' + block in text else text.replace(block, '', 1)
+
+
+def replace_markers(text, block):
+    if START not in text and END not in text:
+        return append_block(text, block)
+    if text.count(START) != 1 or text.count(END) != 1 or text.find(START) >= text.find(END):
+        raise ValueError('Malformed YI markers; reconcile manually before upgrading')
+    end = text.find(END) + len(END)
+    if end < len(text) and text[end] == '\n':
+        end += 1
+    return text[:text.find(START)] + block + text[end:]
+
+
+def env_ok(root):
+    python = root / '.cache/ratchet-env/bin/python'
+    if not python.is_file():
+        return False
+    probe = subprocess.run([str(python), '-c',
+                            'import importlib.metadata; print(importlib.metadata.version("ratchet-size"))'],
+                           capture_output=True, text=True)
+    return not probe.returncode and probe.stdout.strip() == '0.2.3'
+
+
+def require_env(root):
+    if not env_ok(root):
+        raise ValueError('Project .cache/ratchet-env must contain ratchet-size==0.2.3')
 
 
 def inspect(root, hook, state_path):
@@ -54,11 +92,7 @@ def inspect(root, hook, state_path):
         problems.append('pre-commit hook is not executable')
     if 'AGENTS.md' in state['files'] and (root / 'AGENTS.override.md').exists():
         problems.append('AGENTS.override.md now shadows the managed AGENTS.md')
-    python = root / '.cache/ratchet-env/bin/python'
-    probe = subprocess.run([str(python), '-c',
-                            'import importlib.metadata; print(importlib.metadata.version("ratchet-size"))'],
-                           capture_output=True, text=True) if python.is_file() else None
-    if probe is None or probe.returncode or probe.stdout.strip() != '0.2.3':
+    if not env_ok(root):
         problems.append('project Ratchet 0.2.3 environment missing')
     if not subprocess.run(['git', '-C', str(root), 'cat-file', '-e', ':.ratchet.json'],
                           capture_output=True).returncode == 0:
@@ -68,36 +102,33 @@ def inspect(root, hook, state_path):
             'new_session_required': True, 'semantic_compliance': 'agent instructions, not mechanically enforced'}
 
 
-def enable(root, hook, state_path):
+def enable(root, hook, state_path, reconcile=False):
     if state_path.exists():
         return inspect(root, hook, state_path)
-    python = root / '.cache/ratchet-env/bin/python'
-    if not python.is_file():
-        raise ValueError('Create .cache/ratchet-env and install ratchet-size==0.2.3 first')
-    result = subprocess.run([str(python), '-c',
-                             'import importlib.metadata; print(importlib.metadata.version("ratchet-size"))'],
-                            capture_output=True, text=True)
-    if result.returncode or result.stdout.strip() != '0.2.3':
-        raise ValueError('Project environment must contain ratchet-size==0.2.3')
+    require_env(root)
     tool = root / '.yi/yi.py'
     payload = (SOURCE / 'scripts/yi.py').read_bytes()
-    if tool.parent.is_symlink() or tool.is_symlink() or (tool.exists() and tool.read_bytes() != payload):
-        raise ValueError('Existing .yi/yi.py differs; reconcile it before activation; nothing overwritten')
-    tool_existed = tool.exists()
+    if tool.parent.is_symlink() or tool.is_symlink() or (not reconcile and tool.exists() and tool.read_bytes() != payload):
+        raise ValueError('Existing .yi/yi.py differs; run upgrade or reconcile before activation; nothing overwritten')
+    tool_before = tool.read_bytes() if tool.exists() else None
     rules = ['AGENTS.override.md' if (root / 'AGENTS.override.md').exists() else 'AGENTS.md']
     if (root / 'CLAUDE.md').exists():
         rules.append('CLAUDE.md')
-    block = '\n\n' + START + '\n' + (SOURCE / 'templates/AGENTS.md').read_text().strip() + '\n' + END + '\n'
-    before = {}
+    block = current_block()
+    before, updated = {}, {}
     for name in rules:
         p = root / name
         if p.is_symlink():
             raise ValueError(name + ': linked rule files require explicit integration')
         text = p.read_text() if p.exists() else None
-        remainder = (text or '').replace(block, '', 1)
-        if START in remainder or END in remainder:
-            raise ValueError(name + ': unmanaged YI markers already exist')
         before[name] = text
+        if reconcile:
+            updated[name] = replace_markers(text or '', block)
+        else:
+            remainder = (text or '').replace(block, '', 1)
+            if START in remainder or END in remainder:
+                raise ValueError(name + ': unmanaged YI markers already exist; run upgrade to reconcile')
+            updated[name] = text if block in (text or '') else append_block(text or '', block)
     backup = hook.with_name('pre-commit.yi-original')
     if backup.exists() or backup.is_symlink():
         raise ValueError('Existing hook backup; reconcile before enabling')
@@ -116,9 +147,9 @@ exec "$root/.cache/ratchet-env/bin/python" "$root/.yi/yi.py" -C "$root" check
     try:
         tool.parent.mkdir(exist_ok=True)
         tool.write_bytes(payload)
-        for name, text in before.items():
-            if block not in (text or ''):
-                (root / name).write_text((text or '') + block)
+        for name, content in updated.items():
+            if content != before[name]:
+                (root / name).write_text(content)
         hook.parent.mkdir(parents=True, exist_ok=True)
         if original:
             hook.rename(backup)
@@ -133,14 +164,45 @@ exec "$root/.cache/ratchet-env/bin/python" "$root/.yi/yi.py" -C "$root" check
                 (root / name).unlink(missing_ok=True)
             else:
                 (root / name).write_text(text)
-        if not tool_existed:
+        if tool_before is None:
             tool.unlink(missing_ok=True)
+        else:
+            tool.write_bytes(tool_before)
         if backup.exists() or backup.is_symlink():
             hook.unlink(missing_ok=True)
             backup.rename(hook)
         elif not original:
             hook.unlink(missing_ok=True)
         state_path.unlink(missing_ok=True)
+        raise
+    return inspect(root, hook, state_path)
+
+
+def upgrade(root, hook, state_path):
+    if not state_path.exists():
+        return enable(root, hook, state_path, reconcile=True)
+    require_env(root)
+    state = json.loads(state_path.read_text())
+    protected = [p for p in inspect(root, hook, state_path)['problems']
+                 if p != 'stage .ratchet.json to activate commit checks']
+    if protected:
+        raise ValueError('Preserving modified installation: ' + '; '.join(protected))
+    block = current_block()
+    payload = (SOURCE / 'scripts/yi.py').read_bytes()
+    tool = root / '.yi/yi.py'
+    tool_before = tool.read_bytes()
+    before = {name: (root / name).read_text() for name, rec in state['files'].items() if rec['kind'] == 'rules'}
+    try:
+        tool.write_bytes(payload)
+        for name, text in before.items():
+            (root / name).write_text(text.replace(state['block'], block, 1))
+        state['block'] = block
+        state['files']['.yi/yi.py']['sha256'] = digest(payload)
+        state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + '\n')
+    except Exception:
+        tool.write_bytes(tool_before)
+        for name, text in before.items():
+            (root / name).write_text(text)
         raise
     return inspect(root, hook, state_path)
 
@@ -161,7 +223,7 @@ def disable(root, hook, state_path):
     for name, record in state['files'].items():
         p = root / name
         if record['kind'] == 'rules':
-            text = p.read_text().replace(state['block'], '', 1)
+            text = strip_block(p.read_text(), state['block'])
             if record['created'] and not text:
                 p.unlink()
             else:
@@ -179,12 +241,12 @@ def disable(root, hook, state_path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['enable', 'status', 'disable'])
+    parser.add_argument('action', choices=['enable', 'upgrade', 'status', 'disable'])
     parser.add_argument('-C', '--project', default='.')
     args = parser.parse_args()
     try:
         root, hook, state = locate(args.project)
-        result = {'enable': enable, 'status': inspect, 'disable': disable}[args.action](root, hook, state)
+        result = {'enable': enable, 'upgrade': upgrade, 'status': inspect, 'disable': disable}[args.action](root, hook, state)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0 if args.action == 'disable' or result.get('ready') else 1
     except (ValueError, OSError, subprocess.CalledProcessError) as error:

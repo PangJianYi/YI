@@ -2,9 +2,9 @@
   "project": "太易 (YI)",
   "release_type": "fresh-history privacy-cleaned source",
   "validation": {
-    "tests_passed": 17,
+    "tests_passed": 20,
     "command": ".cache/ratchet-env/bin/python -m unittest discover -s tests -v",
-    "budget": "initial staged baseline verified",
+    "budget": "staged baseline, slack/NUL/UTF-8 and upgrade boundaries verified",
     "privacy": "content, author metadata and reachable objects checked; no prior repository history included"
   },
   "not_claimed": [
@@ -22,7 +22,9 @@
       "modified installed code is preserved",
       "existing override and Claude instructions handled",
       "fresh clone can reactivate tracked installation",
-      "new overriding instruction file is reported"
+      "new overriding instruction file is reported",
+      "upgrade reconciles older managed rules and tool without overwriting user edits",
+      "custom hooksPath outside .git is rejected before writes"
     ],
     "boundary": "instruction files are persistent context, not enforced semantics; POSIX ordinary Git checkouts tested"
   },
