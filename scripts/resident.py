@@ -112,8 +112,14 @@ def enable(root, hook, state_path, reconcile=False):
         raise ValueError('Existing .yi/yi.py differs; run upgrade or reconcile before activation; nothing overwritten')
     tool_before = tool.read_bytes() if tool.exists() else None
     rules = ['AGENTS.override.md' if (root / 'AGENTS.override.md').exists() else 'AGENTS.md']
-    if (root / 'CLAUDE.md').exists():
-        rules.append('CLAUDE.md')
+    claude = root / 'CLAUDE.md'
+    if claude.exists() or claude.is_symlink():
+        if claude.is_symlink():
+            raise ValueError('CLAUDE.md: linked rule files require explicit integration')
+        claude_text = claude.read_text()
+        imports_primary = any(line.strip() == '@' + rules[0] for line in claude_text.splitlines())
+        if not imports_primary or START in claude_text or END in claude_text:
+            rules.append('CLAUDE.md')
     block = current_block()
     before, updated = {}, {}
     for name in rules:

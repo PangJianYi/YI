@@ -162,3 +162,10 @@ class ResidentTests(unittest.TestCase):
         self.resident('enable', 2)
         self.assertFalse((self.root / '.yi').exists())
         self.assertEqual(hook.read_text(), '#!/bin/sh\nexit 0\n')
+
+    def test_claude_importing_agents_avoids_duplicate_block(self):
+        (self.root / 'AGENTS.md').write_text('# Project\n')
+        (self.root / 'CLAUDE.md').write_text('@AGENTS.md\n')
+        self.resident('enable', 1)
+        self.assertIn('YI:BEGIN', (self.root / 'AGENTS.md').read_text())
+        self.assertEqual((self.root / 'CLAUDE.md').read_text(), '@AGENTS.md\n')

@@ -26,7 +26,7 @@ python3 -m venv .cache/ratchet-env
 .cache/ratchet-env/bin/python "$YI/scripts/resident.py" enable
 ```
 
-启用器把 YI 约定追加到带标记的项目规则区块，优先使用已有 `AGENTS.override.md`，否则使用 `AGENTS.md`；已有 `CLAUDE.md` 时也接入。它复制预算工具到 `.yi/yi.py`，将旧 pre-commit 原样备份并串联执行，不覆盖其他 hook。不改用户级配置，也不自动暂存或提交。
+启用器把 YI 约定追加到带标记的项目规则区块，优先使用已有 `AGENTS.override.md`，否则使用 `AGENTS.md`；已有 `CLAUDE.md` 且尚未通过 `@AGENTS.md`（或 `@AGENTS.override.md`）引用主规则时也接入，避免重复维护两份相同正文。它复制预算工具到 `.yi/yi.py`，将旧 pre-commit 原样备份并串联执行，不覆盖其他 hook。不改用户级配置，也不自动暂存或提交。
 
 **首次基线还没有暂存时，enable 返回 1 并说明缺什么，这是已安装、尚未就绪。** Agent 应继续审阅并明确暂存实际项目文件、`.yi/yi.py` 和被更新的规则，然后初始化预算并暂存配置：
 

@@ -124,6 +124,7 @@ Claude Code 官方说明中，直接读取 AGENTS.md 受版本和设置影响；
 | [Ratchet-Loop](https://github.com/rahilp/Ratchet-Loop) | 测试、视觉、对抗审查与用户批准 | 检查点交付；YI 不默认引入全部门禁 |
 | [zero-ratchet](https://github.com/zero-click/zero-ratchet) | 从需求到交付的技能编排 | 相关技能组织方式，未比较效果 |
 | [Amazon Ratchet](https://arxiv.org/abs/2605.22148) | 自演化技能库淘汰与评判可靠性 | 可参考技能生命周期问题，不能混同源码预算 |
+| [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | 编码 Agent 最小完整决策阶梯、diff/全仓审查与 headless 基准 | 2026-12-01 核对一手源码与实证报告；吸收决策阶梯、操作性根治指令、`shortcut:` 标记、审查门槛与基准隔离/自检方法，剔除多宿主重复规则副本、模式状态机与虚荣计分板 |
 
 固定 Ratchet 版本是为了稳定依赖接口与复现条件，不是已证明解决了所谓生态碎片化。SKILL.md 符合发现格式也不代表所有客户端均已实测。
 
@@ -143,4 +144,6 @@ YI 当前范围检查验证配置顺序与内容、将 grant 对应到确切范�
 
 离线单文件 HTML 汇报（见 [writing.txt](writing.txt)）将面向读者的核心结论与 provenance、运行日志分离，减少外链与运行时失效风险。配色除采用色盲安全调色板外，仍需满足 WCAG 2.1 对比度门槛：浅色系（如 Okabe-Ito 亮黄、浅蓝）不用于正文或细线，并叠加边框、形状或直接数值标签。
 
-在 YI 自身维护中观察到一个文本计量局限：`ratchet-size` 按非空物理行计数，Markdown 中合并独立段落即可在不删减字数的前提下降低行数，反向损害可读性。因此，文档实质增长应通过明示理由与正式 grant 处理，而不以压缩段落换取零余量通过。
+在 YI 自身维护中观察到一个文本计量局限：`ratchet-size` 按非空物理行计数，Markdown 中合并独立段落即可在不删减字数的前提下降低行数，反向损害可读性。因此，文档实质增长应通过明示理由与正式 grant 处理，而不以压缩段落换取零余量通过；`yi.py` 报告同时输出各组 `bytes` 与 `zlib_bytes` 压缩信息量作为观测信号，帮助识别并长行掩盖的体积膨胀。
+
+对 [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) 的一手核查（2026-12-01）提供了三点可迁移的实证边界：第一，在公平 Agent 基线下，裸写“YAGNI + 单行优先”会裁掉畸形 CSV 与路径穿越保护（`2026-06-17` 报告中安全率降至 94.4%），说明精简必须附带显式安全底线；第二，缺陷修复用操作性指令（“先 grep 全部调用方并在共享函数根治一次”）在强模型上将共享根因修复率从 1/6 提至 6/6，而抽象表述仅 0/3，小模型仍受能力上限约束（`2026-06-22`）；第三，多臂评测必须隔离父仓库 `AGENTS.md` 与全局插件钩子，并通过 `good`/`bad` 参考解 `--selftest` 与完整性盲审避免刷低行数。YI 仅吸收上述操作性纪律与观测方法，不引入其 8 份重复宿主规则副本、多插件 JS 钩子、`lite/full/ultra` 人设开关或行数缩减看板，且不将其商业单客户端报告外推为 YI 的自身证据。

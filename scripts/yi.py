@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import zlib
 
 
 def git(root, *args, optional=False):
@@ -55,9 +56,10 @@ def default_policy(measure, cap):
 
 def measure_index(root, entries, cfg, measure):
     metadata = {'.ratchet.json', '.ratchet-grants.jsonl'}
-    paths = [p for p in entries if p not in metadata]
+    paths = sorted(p for p in entries if p not in metadata)
     classified = measure.classify(paths, cfg['groups'])
     sizes = {g: {} for g in cfg['groups']}
+    blobs = {g: bytearray() for g in cfg['groups']}
     outside = []
     for path in paths:
         mode, oid = entries[path]
@@ -73,8 +75,12 @@ def measure_index(root, entries, cfg, measure):
                 raise ValueError(f'{path}: budgeted LFS objects cannot be measured from pointer text')
             if b'\0' in data[:8192]:
                 raise ValueError(f'{path}: budgeted binary/NUL content cannot be measured as text')
-            sizes[classified[path]][path] = measure.count_text(data)
-    return sizes, outside
+            group = classified[path]
+            sizes[group][path] = measure.count_text(data)
+            blobs[group].extend(data)
+    metrics = {g: {'bytes': len(buf), 'zlib_bytes': len(zlib.compress(bytes(buf), 6)) if buf else 0}
+               for g, buf in blobs.items()}
+    return sizes, outside, metrics
 
 
 def main(argv=None):
@@ -112,7 +118,7 @@ def main(argv=None):
             if raw is None:
                 raise ValueError('Stage .ratchet.json before measuring')
             cfg = config.parse(raw.decode())
-        sizes, outside = measure_index(root, entries, cfg, measure)
+        sizes, outside, metrics = measure_index(root, entries, cfg, measure)
         totals = rules.totals(sizes)
         if args.action == 'init':
             if not any(sizes.values()):
@@ -140,7 +146,8 @@ def main(argv=None):
             raise ValueError('Policy slack increased; revert slack or review with --accept-policy-change')
         violations = rules.check(cfg, sizes, base, base_log, log)
         print(json.dumps({'groups': {g: {'lines': n, 'ceiling': cfg['ceilings'][g],
-                                             'remaining': cfg['ceilings'][g] - n} for g, n in totals.items()},
+                                             'remaining': cfg['ceilings'][g] - n, **metrics[g]}
+                                     for g, n in totals.items()},
                           'outside_budget': sorted(outside),
                           'violations': [v.to_dict() for v in violations]}, ensure_ascii=False, indent=2))
         if violations:

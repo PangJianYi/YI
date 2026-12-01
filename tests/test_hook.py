@@ -213,3 +213,15 @@ class BudgetTests(unittest.TestCase):
         self.git('add', '说明.py')
         self.yi('tighten')
         self.assertIn('说明.py', (self.root / '.ratchet.json').read_text())
+
+    def test_report_exposes_bytes_and_zlib_bytes_across_paragraph_folding(self):
+        self.write('notes.md', 'First paragraph with distinct details.\n\nSecond paragraph with extra rules.\n')
+        self.git('add', 'notes.md')
+        first = json.loads(self.yi('init').stdout)['groups']['docs']
+        self.git('add', '.ratchet.json')
+        self.write('notes.md', 'First paragraph with distinct details. Second paragraph with extra rules.\n')
+        self.git('add', 'notes.md')
+        folded = json.loads(self.yi('check').stdout)['groups']['docs']
+        self.assertEqual((first['lines'], folded['lines']), (2, 1))
+        self.assertGreater(folded['bytes'], 70)
+        self.assertGreater(folded['zlib_bytes'], 40)
