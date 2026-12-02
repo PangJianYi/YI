@@ -1,6 +1,7 @@
 {
   "project": "太易 (YI)",
   "version": "1.0.0",
+  "license": "MIT",
   "release_type": "formal v1.0.0 release (fresh-history privacy-cleaned source)",
   "validation": {
     "tests_passed": 24,

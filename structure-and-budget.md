@@ -33,7 +33,7 @@ README 写简短的职责目录表即可，不保存自动过期的完整文件�
 
 ## 现行工具用法
 
-YI 的 [scripts/yi.py](scripts/yi.py)复用 Ratchet 0.2.3 的预算规则，直接从 Git 索引读 blob。`init`、`budget`、`check` 和 `tighten` 使用相同数据来源；不临时检出文件、不运行 checkout filter，也不把未跟踪内容算入额度。具体安装与调用见 [README](README.md#可执行预算)。
+YI 的 [scripts/yi.py](scripts/yi.py)复用 Ratchet 0.2.3 的预算规则，通过单次 `git cat-file --batch` 从 Git 索引批量读 blob。`init`、`budget`、`check` 和 `tighten` 使用相同数据来源；不临时检出文件、不运行 checkout filter，也不把未跟踪内容算入额度。具体安装与调用见 [README](README.md#可执行预算)。
 
 初始化前审阅并暂存实际纳入项目的文件。工具创建 `.ratchet.json` 后列出各组用量及 `outside_budget`，核对未覆盖路径再暂存配置。默认区分源码、测试、Markdown/reStructuredText/纯文本说明与维护配置。它不能判断一份文本是现役说明还是历史证据，分组和范围仍需按实际用途调整；Notebook、CSV、PDF 等未自动作为源码计量。新语言、无扩展名入口、资源和生成内容要在范围审阅中处理。工具不以目录外观判断必要性。
 
@@ -48,7 +48,7 @@ YI 的 [scripts/yi.py](scripts/yi.py)复用 Ratchet 0.2.3 的预算规则，直�
 | 普通暂存增长超限 | 退出 1，hook 阻止普通提交 |
 | 手改数值上限但没有 grant | 与基线比较后拒绝 |
 | 改 include/exclude/extensions、组或抬高 slack | 默认退出 2；范围变化接受绑定实际 groups SHA-256 的新增范围批准，或显式本地审阅参数 |
-| 缺少暂存配置、错误版本或冲突索引 | 退出 2 |
+| 缺少暂存配置、非法版本/上限/负 slack 或冲突索引 | 退出 2 |
 | 受限路径为符号链接、子模块、LFS 指针或含 NUL 字节 | 拒绝计量，避免读外部文件、误计指针或静默计零 |
 | 未匹配的路径 | 列在 `outside_budget`，不宣称已经受限 |
 | 清理后收紧 | 只按暂存内容降低预算，写回配置后需暂存 |
