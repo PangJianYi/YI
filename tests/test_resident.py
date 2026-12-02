@@ -169,3 +169,22 @@ class ResidentTests(unittest.TestCase):
         self.resident('enable', 1)
         self.assertIn('YI:BEGIN', (self.root / 'AGENTS.md').read_text())
         self.assertEqual((self.root / 'CLAUDE.md').read_text(), '@AGENTS.md\n')
+
+    def test_status_reports_update_available_and_version_flag(self):
+        self.prepare()
+        status = self.resident('status')
+        self.assertEqual(status['version'], '1.0.0')
+        self.assertFalse(status['update_available'])
+        state_path = self.root / '.git/yi-resident.json'
+        old_block = '<!-- YI:BEGIN -->\nold\n<!-- YI:END -->\n'
+        (self.root / 'AGENTS.md').write_text(old_block)
+        state = json.loads(state_path.read_text())
+        state['block'] = old_block
+        state_path.write_text(json.dumps(state))
+        outdated = self.resident('status')
+        self.assertTrue(outdated['ready'])
+        self.assertTrue(outdated['update_available'])
+        self.assertFalse(self.resident('upgrade')['update_available'])
+        ver = subprocess.run([sys.executable, str(ROOT / 'scripts/resident.py'), '--version'],
+                             capture_output=True, text=True, check=True)
+        self.assertEqual(ver.stdout.strip(), 'yi resident 1.0.0')

@@ -9,6 +9,8 @@ import subprocess
 import sys
 import zlib
 
+VERSION = '1.0.0'
+
 
 def git(root, *args, optional=False):
     result = subprocess.run(['git', '-C', str(root), *args], capture_output=True)
@@ -54,13 +56,44 @@ def default_policy(measure, cap):
             'ceilings': {}, 'file_ceilings': {}}
 
 
+def read_blobs(root, oids):
+    unique = list(dict.fromkeys(oids))
+    if not unique:
+        return {}
+    result = subprocess.run(['git', '-C', str(root), 'cat-file', '--batch'],
+                            input=('\n'.join(unique) + '\n').encode(), capture_output=True)
+    if result.returncode:
+        raise ValueError(result.stderr.decode(errors='replace').strip())
+    raw, pos, blobs = result.stdout, 0, {}
+    for oid in unique:
+        nl = raw.index(b'\n', pos)
+        header = raw[pos:nl].decode().split()
+        if len(header) != 3 or header[1] != 'blob':
+            raise ValueError(f'Unexpected Git object for {oid}')
+        size = int(header[2])
+        pos = nl + 1
+        blobs[oid] = raw[pos:pos + size]
+        pos += size + 1
+    return blobs
+
+
+def validate_policy(cfg):
+    ver = cfg.get('version')
+    if isinstance(ver, bool) or ver != 1:
+        raise ValueError(f'Unsupported .ratchet.json version: {ver}')
+    if isinstance(cfg.get('max_file_lines'), bool) or int(cfg.get('max_file_lines', 0)) <= 0:
+        raise ValueError('Policy max_file_lines must be positive')
+    if isinstance(cfg.get('slack', 0), bool) or int(cfg.get('slack', 0)) < 0:
+        raise ValueError('Policy slack must be non-negative')
+
+
 def measure_index(root, entries, cfg, measure):
     metadata = {'.ratchet.json', '.ratchet-grants.jsonl'}
     paths = sorted(p for p in entries if p not in metadata)
     classified = measure.classify(paths, cfg['groups'])
     sizes = {g: {} for g in cfg['groups']}
-    blobs = {g: bytearray() for g in cfg['groups']}
-    outside = []
+    group_blobs = {g: bytearray() for g in cfg['groups']}
+    outside, to_read = [], []
     for path in paths:
         mode, oid = entries[path]
         if mode not in ('100644', '100755'):
@@ -70,21 +103,24 @@ def measure_index(root, entries, cfg, measure):
         elif path not in classified:
             outside.append(path)
         else:
-            data = git(root, 'cat-file', 'blob', oid)
-            if data.startswith(b'version https://git-lfs.github.com/spec/v1'):
-                raise ValueError(f'{path}: budgeted LFS objects cannot be measured from pointer text')
-            if b'\0' in data[:8192]:
-                raise ValueError(f'{path}: budgeted binary/NUL content cannot be measured as text')
-            group = classified[path]
-            sizes[group][path] = measure.count_text(data)
-            blobs[group].extend(data)
+            to_read.append((path, oid, classified[path]))
+    blobs = read_blobs(root, [oid for _, oid, _ in to_read])
+    for path, oid, group in to_read:
+        data = blobs[oid]
+        if data.startswith(b'version https://git-lfs.github.com/spec/v1'):
+            raise ValueError(f'{path}: budgeted LFS objects cannot be measured from pointer text')
+        if b'\0' in data[:8192]:
+            raise ValueError(f'{path}: budgeted binary/NUL content cannot be measured as text')
+        sizes[group][path] = measure.count_text(data)
+        group_blobs[group].extend(data)
     metrics = {g: {'bytes': len(buf), 'zlib_bytes': len(zlib.compress(bytes(buf), 6)) if buf else 0}
-               for g, buf in blobs.items()}
+               for g, buf in group_blobs.items()}
     return sizes, outside, metrics
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--version', action='version', version=f'yi {VERSION}')
     parser.add_argument('-C', '--project', default='.')
     parser.add_argument('action', choices=['init', 'budget', 'check', 'tighten'])
     parser.add_argument('--max-file-lines', type=int, default=2000,
@@ -118,6 +154,7 @@ def main(argv=None):
             if raw is None:
                 raise ValueError('Stage .ratchet.json before measuring')
             cfg = config.parse(raw.decode())
+            validate_policy(cfg)
         sizes, outside, metrics = measure_index(root, entries, cfg, measure)
         totals = rules.totals(sizes)
         if args.action == 'init':

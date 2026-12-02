@@ -38,7 +38,7 @@ git add .ratchet.json
 .cache/ratchet-env/bin/python "$YI/scripts/resident.py" status
 ```
 
-已有预算时跳过 init，保留原统计范围；安装引起的增长按授权记录，不重新初始化绕过额度。`status` 核对安装文件、规则区块、hook、依赖和暂存配置是否存在；预算是否通过另用 `.yi/yi.py check`。启用完成后开始新 Agent 会话。不同客户端加载行为有差异，启用不会宣称已验证客户端理解或语义遵循。
+已有预算时跳过 init，保留原统计范围；安装引起的增长按授权记录，不重新初始化绕过额度。`status` 核对安装文件、规则区块、hook、依赖和暂存配置是否存在，并报告当前版本及是否有可升级的模板/工具更新（`update_available`）；预算是否通过另用 `.yi/yi.py check`。启用完成后开始新 Agent 会话。不同客户端加载行为有差异，启用不会宣称已验证客户端理解或语义遵循。
 
 ```sh
 # 检查持久安装；修改或丢失会明确报告
@@ -96,7 +96,7 @@ chmod +x .git/hooks/pre-commit
 
 测试使用临时 Git 仓库，覆盖初始化、增长、批准、精简、回涨以及未暂存材料隔离。[文字案例](examples/writing.md)提供编辑结果和应保持的事实关系，供实际任务评价使用；它不是自动语义等价测试。
 
-[研究依据](research.md)解释取舍，[预算方案](structure-and-budget.md)说明计量与执行边界。[verification.json](verification.json)记录本发布版本的验证范围；回归通过不证明长期跨项目收益。
+[研究依据](research.md)解释取舍，[预算方案](structure-and-budget.md)说明计量与执行边界。[verification.json](verification.json)记录当前正式版本（`v1.0.0`）的验证范围；回归通过不证明长期跨项目收益。`yi.py` 与 `resident.py` 均支持 `--version` 查询版本。
 
 欢迎提交实际任务、重复实现或文字改坏含义的案例，说明模型、工具、输入、结果及成本。贡献应改善行为、表达或维护成本，而不是增加一套相似检查。
 

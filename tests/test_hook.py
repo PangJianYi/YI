@@ -225,3 +225,20 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual((first['lines'], folded['lines']), (2, 1))
         self.assertGreater(folded['bytes'], 70)
         self.assertGreater(folded['zlib_bytes'], 40)
+
+    def test_invalid_policy_bounds_duplicate_blobs_and_version_flag(self):
+        self.write('copy_a.py', 'same = 1\nvalue = 2\n')
+        self.write('copy_b.py', 'same = 1\nvalue = 2\n')
+        self.git('add', 'copy_a.py', 'copy_b.py')
+        report = json.loads(self.yi('init').stdout)
+        self.assertEqual(report['groups']['source']['lines'], 5)
+        self.git('add', '.ratchet.json')
+        for bad in ({'version': 2}, {'version': True}, {'slack': -1}, {'max_file_lines': 0}):
+            cfg = self.config()
+            cfg.update(bad)
+            self.write('.ratchet.json', json.dumps(cfg))
+            self.git('add', '.ratchet.json')
+            self.yi('check', 2)
+        ver = subprocess.run([sys.executable, str(ROOT / 'scripts/yi.py'), '--version'],
+                             capture_output=True, text=True, check=True)
+        self.assertEqual(ver.stdout.strip(), 'yi 1.0.0')

@@ -207,9 +207,9 @@
     }
   },
   "ceilings": {
-    "tests": 362,
-    "docs": 361,
-    "maintenance": 482,
+    "tests": 396,
+    "docs": 363,
+    "maintenance": 536,
     "source": 0
   },
   "file_ceilings": {}

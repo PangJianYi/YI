@@ -10,6 +10,14 @@ import sys
 
 START, END = '<!-- YI:BEGIN -->', '<!-- YI:END -->'
 SOURCE = Path(__file__).resolve().parents[1]
+VERSION = '1.0.0'
+WRAPPER = '''#!/bin/sh
+set -eu
+root=$(git rev-parse --show-toplevel)
+backup=$(git rev-parse --git-path hooks/pre-commit.yi-original)
+if [ -x "$backup" ]; then "$backup" "$@"; fi
+exec "$root/.cache/ratchet-env/bin/python" "$root/.yi/yi.py" -C "$root" check
+'''
 
 
 def git(root, *args):
@@ -97,8 +105,13 @@ def inspect(root, hook, state_path):
     if not subprocess.run(['git', '-C', str(root), 'cat-file', '-e', ':.ratchet.json'],
                           capture_output=True).returncode == 0:
         problems.append('stage .ratchet.json to activate commit checks')
-    return {'enabled': True, 'ready': not problems, 'problems': problems,
-            'rules': [p for p, v in state['files'].items() if v['kind'] == 'rules'],
+    update_available = (
+        state['block'] != current_block()
+        or state['files'].get('.yi/yi.py', {}).get('sha256') != digest((SOURCE / 'scripts/yi.py').read_bytes())
+        or state['hook_sha256'] != digest(WRAPPER.encode())
+    )
+    return {'enabled': True, 'ready': not problems, 'version': VERSION, 'update_available': update_available,
+            'problems': problems, 'rules': [p for p, v in state['files'].items() if v['kind'] == 'rules'],
             'new_session_required': True, 'semantic_compliance': 'agent instructions, not mechanically enforced'}
 
 
@@ -141,13 +154,6 @@ def enable(root, hook, state_path, reconcile=False):
     original = hook.exists() or hook.is_symlink()
     if original and not os.access(hook, os.X_OK):
         raise ValueError('Existing hook is not executable; reconcile before enabling')
-    wrapper = '''#!/bin/sh
-set -eu
-root=$(git rev-parse --show-toplevel)
-backup=$(git rev-parse --git-path hooks/pre-commit.yi-original)
-if [ -x "$backup" ]; then "$backup" "$@"; fi
-exec "$root/.cache/ratchet-env/bin/python" "$root/.yi/yi.py" -C "$root" check
-'''
     files = {name: {'kind': 'rules', 'created': text is None} for name, text in before.items()}
     files['.yi/yi.py'] = {'kind': 'tool', 'sha256': digest(payload)}
     try:
@@ -159,10 +165,10 @@ exec "$root/.cache/ratchet-env/bin/python" "$root/.yi/yi.py" -C "$root" check
         hook.parent.mkdir(parents=True, exist_ok=True)
         if original:
             hook.rename(backup)
-        hook.write_text(wrapper)
+        hook.write_text(WRAPPER)
         hook.chmod(0o755)
         state_path.write_text(json.dumps({'files': files, 'block': block,
-                                         'hook_sha256': digest(wrapper.encode()),
+                                         'hook_sha256': digest(WRAPPER.encode()),
                                          'original_hook': original}, ensure_ascii=False, indent=2) + '\n')
     except Exception:
         for name, text in before.items():
@@ -172,6 +178,8 @@ exec "$root/.cache/ratchet-env/bin/python" "$root/.yi/yi.py" -C "$root" check
                 (root / name).write_text(text)
         if tool_before is None:
             tool.unlink(missing_ok=True)
+            if tool.parent.exists() and not any(tool.parent.iterdir()):
+                tool.parent.rmdir()
         else:
             tool.write_bytes(tool_before)
         if backup.exists() or backup.is_symlink():
@@ -196,17 +204,21 @@ def upgrade(root, hook, state_path):
     block = current_block()
     payload = (SOURCE / 'scripts/yi.py').read_bytes()
     tool = root / '.yi/yi.py'
-    tool_before = tool.read_bytes()
+    tool_before, hook_before = tool.read_bytes(), hook.read_bytes()
     before = {name: (root / name).read_text() for name, rec in state['files'].items() if rec['kind'] == 'rules'}
     try:
         tool.write_bytes(payload)
         for name, text in before.items():
             (root / name).write_text(text.replace(state['block'], block, 1))
+        hook.write_text(WRAPPER)
+        hook.chmod(0o755)
         state['block'] = block
+        state['hook_sha256'] = digest(WRAPPER.encode())
         state['files']['.yi/yi.py']['sha256'] = digest(payload)
         state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + '\n')
     except Exception:
         tool.write_bytes(tool_before)
+        hook.write_bytes(hook_before)
         for name, text in before.items():
             (root / name).write_text(text)
         raise
@@ -247,6 +259,7 @@ def disable(root, hook, state_path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--version', action='version', version=f'yi resident {VERSION}')
     parser.add_argument('action', choices=['enable', 'upgrade', 'status', 'disable'])
     parser.add_argument('-C', '--project', default='.')
     args = parser.parse_args()

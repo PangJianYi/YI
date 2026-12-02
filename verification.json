@@ -1,10 +1,15 @@
 {
   "project": "太易 (YI)",
-  "release_type": "fresh-history privacy-cleaned source",
+  "version": "1.0.0",
+  "release_type": "formal v1.0.0 release (fresh-history privacy-cleaned source)",
   "validation": {
-    "tests_passed": 22,
+    "tests_passed": 24,
     "command": ".cache/ratchet-env/bin/python -m unittest discover -s tests -v",
-    "budget": "staged baseline, slack/NUL/UTF-8, bytes/zlib_bytes diagnostics and upgrade boundaries verified",
+    "budget": "batch Git blob measurement, policy version/slack bounds, NUL/UTF-8, bytes/zlib_bytes diagnostics and upgrade boundaries verified",
+    "ci_matrix": [
+      "Python 3.10",
+      "Python 3.12"
+    ],
     "privacy": "content, author metadata and reachable objects checked; no prior repository history included"
   },
   "not_claimed": [
@@ -25,7 +30,8 @@
       "new overriding instruction file is reported",
       "upgrade reconciles older managed rules and tool without overwriting user edits",
       "custom hooksPath outside .git is rejected before writes",
-      "CLAUDE.md importing primary AGENTS file is not duplicated"
+      "CLAUDE.md importing primary AGENTS file is not duplicated",
+      "status reports version and update_available before and after upgrade"
     ],
     "boundary": "instruction files are persistent context, not enforced semantics; POSIX ordinary Git checkouts tested"
   },
