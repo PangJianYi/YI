@@ -94,7 +94,7 @@ chmod +x .git/hooks/pre-commit
 .cache/ratchet-env/bin/python -m unittest discover -s tests -v
 ```
 
-测试使用临时 Git 仓库，覆盖暂存预算初始化、批量计量、增长批准、配置边界拒绝、精简回涨、未暂存隔离，以及持久启用的安装、升级、去重与卸载。[文字案例](examples/writing.md)提供 21 条中英双语编辑样例、1 组含失败反例的段落综合案例和双轨评分标准，供实际任务评价使用；它不是自动语义等价测试。
+测试使用临时 Git 仓库，覆盖暂存预算初始化、批量计量、增长批准、配置边界拒绝、精简回涨、未暂存隔离，以及持久启用的安装、升级、去重与卸载。[文字案例](examples/writing.md)提供 24 条中英双语编辑样例、1 组含失败反例的段落综合案例和双轨评分标准，供实际任务评价使用；它不是自动语义等价测试。
 
 [研究依据](research.md)解释取舍，[预算方案](structure-and-budget.md)说明计量与执行边界。[verification.json](verification.json)记录当前正式版本（`v1.0.0`）的验证范围；回归通过不证明长期跨项目收益。`yi.py` 与 `resident.py` 均支持 `--version` 查询版本。
 
